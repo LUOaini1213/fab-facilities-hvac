@@ -82,7 +82,7 @@ CHECKS = [
     ("tower fouling only 0.024", lambda: _csv_cell("fdd_detection_by_type.csv", "ml_deployable_alarm_rate", fault_type="coolingtower_fouling"),
      lambda v: f"tower fouling only {v:.3f}"),
     ("0 fault-free test hours", lambda: _csv_cell("fdd_detection_by_type.csv", "ml_deployable_alarm_rate", fault_type="normal"),
-     lambda v: f"{v:.0f} fault-free test hours"),
+     lambda v: "0 fault-free test hours" if v == 0 else f"alarm rate {v} in fault-free test hours"),
     # Part C season block
     ("39.1 % of fault-free hours",
      lambda: _csv_cell("fdd_season_split.csv", "ml_deployable_alarm_rate", split="train_jul_dec_test_jan_jun", fault_type="normal"),
@@ -153,6 +153,7 @@ def test_guard_mutation_count_in_readme_matches_report():
 
 
 def test_readme_test_count_matches_collection():
+    pytest.importorskip("sklearn")  # the README counts are for the [dev,fdd] install; test_fdd.py is not collected without it
     text = " ".join(README.read_text(encoding="utf-8").split())
     m = re.search(r"`pytest` collects (\d+) tests: (\d+) run everywhere", text)
     assert m, "README test-count sentence not found"
@@ -162,6 +163,9 @@ def test_readme_test_count_matches_collection():
                          cwd=ROOT, capture_output=True, text=True, timeout=300).stdout
     collected = sum(1 for ln in out.splitlines() if "::" in ln)
     assert collected > 0, out[-500:]
-    # 3 tests are conditional: 2 VBA golden-replay tests (need results/vba_parity.csv) and the LBNL cache test
-    assert (int(m.group(1)), int(m.group(2))) == (collected, collected - 3), (
-        f"README says {m.group(1)} collected / {m.group(2)} everywhere; pytest collects {collected}")
+    # The LBNL cache test is always conditional; the VBA golden replay is 2 skipped tests until
+    # results/vba_parity.csv is committed, then it runs everywhere (one test per recorded row).
+    conditional = 1 if (RESULTS / "vba_parity.csv").exists() else 3
+    assert (int(m.group(1)), int(m.group(2))) == (collected, collected - conditional), (
+        f"README says {m.group(1)} collected / {m.group(2)} everywhere; "
+        f"pytest collects {collected}, of which {conditional} conditional")
